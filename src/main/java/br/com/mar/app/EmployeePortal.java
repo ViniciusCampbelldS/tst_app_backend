@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
@@ -28,13 +29,16 @@ class EmployeePortal {
     private final RestClient upstream;
 
     EmployeePortal(RestClient.Builder builder, @Value("${mar.upstream-url}") URI baseUrl) {
-        if (!"https".equalsIgnoreCase(baseUrl.getScheme()) || baseUrl.getHost() == null
+        String host = baseUrl.getHost();
+        boolean localHttp = "http".equalsIgnoreCase(baseUrl.getScheme())
+                && ("127.0.0.1".equals(host) || "[::1]".equals(host));
+        if (!("https".equalsIgnoreCase(baseUrl.getScheme()) || localHttp) || host == null
                 || baseUrl.getUserInfo() != null || baseUrl.getQuery() != null || baseUrl.getFragment() != null) {
-            throw new IllegalArgumentException("MAR_UPSTREAM_URL deve ser uma URL HTTPS");
+            throw new IllegalArgumentException("MAR_UPSTREAM_URL deve usar HTTPS ou HTTP em loopback");
         }
         var factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(10)).build());
-        factory.setReadTimeout(Duration.ofSeconds(35));
+        factory.setReadTimeout(Duration.ofSeconds(65));
         upstream = builder.baseUrl(baseUrl.toString()).requestFactory(factory).build();
     }
 
@@ -51,8 +55,10 @@ class EmployeePortal {
         var response = request(HttpMethod.POST, "/auth/login", null, credentials, JsonNode.class);
         var token = response == null ? "" : response.path("access_token").asText();
         if (token.isBlank()) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY);
-        employee("Bearer " + token);
-        return Map.of("access_token", token);
+        var user = response.hasNonNull("permissoes") && response.hasNonNull("nome")
+                ? response : employee("Bearer " + token);
+        requireEmployee(user);
+        return Map.of("access_token", token, "nome", user.path("nome").asText(), "permissoes", "field");
     }
 
     @PostMapping("/auth/recuperar-senha")
@@ -122,10 +128,14 @@ class EmployeePortal {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         }
         var user = request(HttpMethod.GET, "/auth/me", authorization, null, JsonNode.class);
+        requireEmployee(user);
+        return user;
+    }
+
+    private void requireEmployee(JsonNode user) {
         if (user == null || !"field".equals(user.path("permissoes").asText())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
-        return user;
     }
 
     private <T> T request(HttpMethod method, String path, String authorization, Object body, Class<T> type) {
@@ -137,6 +147,8 @@ class EmployeePortal {
         } catch (RestClientResponseException error) {
             var status = error.getStatusCode();
             throw new ResponseStatusException(status.is4xxClientError() ? status : HttpStatus.BAD_GATEWAY);
+        } catch (ResourceAccessException error) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
         } catch (RestClientException error) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY);
         }
