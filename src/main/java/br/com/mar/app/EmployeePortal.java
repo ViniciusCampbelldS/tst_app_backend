@@ -11,6 +11,7 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.*;
@@ -37,18 +38,30 @@ class EmployeePortal {
         upstream = builder.baseUrl(baseUrl.toString()).requestFactory(factory).build();
     }
 
-    record Login(@NotBlank @Email @Size(max = 254) String email,
+    record Login(@NotBlank @Pattern(regexp = "[0-9]{11}|[0-9]{3}\\.[0-9]{3}\\.[0-9]{3}-[0-9]{2}") String cpf,
                  @NotBlank @Size(max = 72) String senha) {}
+    record Recovery(@NotBlank @Email @Size(max = 254) String email) {}
     record Relato(@NotNull @Positive Long epiId, @NotBlank @Size(max = 100) String situacao,
                   @Size(max = 4000) String comentario) {}
 
     @PostMapping("/auth/login")
     Map<String, String> login(@Valid @RequestBody Login login) {
-        var response = request(HttpMethod.POST, "/auth/login", null, login, JsonNode.class);
+        // A API principal usa a chave histórica "email" também para CPF.
+        var credentials = Map.of("email", login.cpf().replaceAll("[.-]", ""), "senha", login.senha());
+        var response = request(HttpMethod.POST, "/auth/login", null, credentials, JsonNode.class);
         var token = response == null ? "" : response.path("access_token").asText();
         if (token.isBlank()) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY);
         employee("Bearer " + token);
         return Map.of("access_token", token);
+    }
+
+    @PostMapping("/auth/recuperar-senha")
+    JsonNode recuperar(@Valid @RequestBody Recovery recovery) {
+        var response = request(HttpMethod.POST, "/auth/recuperar-senha", null, recovery, JsonNode.class);
+        if (response == null || !response.path("mensagem").isTextual()) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY);
+        }
+        return response;
     }
 
     @GetMapping("/auth/me")

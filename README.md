@@ -4,4 +4,4 @@ API Java 17 / Spring Boot para o portal do funcionário. Reutiliza a autenticaç
 
 Execute `./mvnw spring-boot:run` ou `mvnw.cmd spring-boot:run` no Windows. A API móvel sobe em `http://localhost:8080/api`. Em produção, publique atrás de HTTPS. `MAR_UPSTREAM_URL` permite apontar para outra instalação HTTPS da API principal, e `PORT` configura a porta local.
 
-Rotas sob `/api`: `POST /auth/login`, `GET /auth/me`, `POST /auth/logout`, `GET /portal/epis`, `GET /portal/treinamentos`, `POST /portal/relatos`, `GET /portal/fichas-epi` e `GET /portal/fichas-epi/{id}`.
+Rotas sob `/api`: `POST /auth/login` (CPF e senha), `POST /auth/recuperar-senha` (e-mail), `GET /auth/me`, `POST /auth/logout`, `GET /portal/epis`, `GET /portal/treinamentos`, `POST /portal/relatos`, `GET /portal/fichas-epi` e `GET /portal/fichas-epi/{id}`.
