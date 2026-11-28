@@ -57,8 +57,8 @@ class EmployeePortal {
         if (token.isBlank()) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY);
         var user = response.hasNonNull("permissoes") && response.hasNonNull("nome")
                 ? response : employee("Bearer " + token);
-        requireEmployee(user);
-        return Map.of("access_token", token, "nome", user.path("nome").asText(), "permissoes", "field");
+        requireAllowedRole(user);
+        return Map.of("access_token", token, "nome", user.path("nome").asText(), "permissoes", user.path("permissoes").asText());
     }
 
     @PostMapping("/auth/recuperar-senha")
@@ -72,14 +72,14 @@ class EmployeePortal {
 
     @GetMapping("/auth/me")
     Map<String, String> me(@RequestHeader(value = "Authorization", required = false) String authorization) {
-        var employee = employee(authorization);
-        return Map.of("nome", employee.path("nome").asText(), "permissoes", "field");
+        var user = authenticated(authorization);
+        return Map.of("nome", user.path("nome").asText(), "permissoes", user.path("permissoes").asText());
     }
 
     @PostMapping("/auth/logout")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void logout(@RequestHeader(value = "Authorization", required = false) String authorization) {
-        employee(authorization);
+        authenticated(authorization);
         request(HttpMethod.POST, "/auth/logout", authorization, null, Void.class);
     }
 
@@ -123,19 +123,134 @@ class EmployeePortal {
         return body;
     }
 
-    private JsonNode employee(String authorization) {
+    private JsonNode authenticated(String authorization) {
         if (authorization == null || !authorization.matches("Bearer [A-Za-z0-9_.~-]{1,8192}")) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         }
         var user = request(HttpMethod.GET, "/auth/me", authorization, null, JsonNode.class);
-        requireEmployee(user);
+        requireAllowedRole(user);
         return user;
     }
 
-    private void requireEmployee(JsonNode user) {
-        if (user == null || !"field".equals(user.path("permissoes").asText())) {
+    private JsonNode employee(String authorization) {
+        var user = authenticated(authorization);
+        if (!"field".equals(user.path("permissoes").asText())) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        return user;
+    }
+
+    private void requireAllowedRole(JsonNode user) {
+        if (user == null || !("field".equals(user.path("permissoes").asText()) || "ADM".equals(user.path("permissoes").asText()))) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
+    }
+
+    private void administrator(String authorization) {
+        if (!"ADM".equals(authenticated(authorization).path("permissoes").asText())) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+    }
+
+    private static final Map<String, String> ADMIN_RESOURCES = Map.of(
+            "epis", "/epis", "funcionarios", "/funcionarios", "nrs", "/nrs", "turmas", "/treinamentos/turmas");
+
+    @GetMapping("/admin/epis/disponiveis")
+    JsonNode adminAvailableEpis(@RequestHeader(value = "Authorization", required = false) String authorization) {
+        administrator(authorization);
+        var result = request(HttpMethod.GET, "/epis/disponiveis", authorization, null, JsonNode.class);
+        if (result == null || !result.isArray()) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY);
+        return result;
+    }
+
+    @PostMapping(value = "/admin/entregas", consumes = MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<JsonNode> adminDelivery(@RequestBody JsonNode body, @RequestHeader(value = "Authorization", required = false) String authorization) {
+        administrator(authorization);
+        return ResponseEntity.status(HttpStatus.CREATED).body(request(HttpMethod.POST, "/entregas-epis", authorization, body, JsonNode.class));
+    }
+
+    @PostMapping(value = "/admin/entregas", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    ResponseEntity<JsonNode> adminDeliveryWithFile(@RequestPart("entrega") JsonNode entrega,
+            @RequestPart("ficha") org.springframework.web.multipart.MultipartFile ficha,
+            @RequestHeader(value = "Authorization", required = false) String authorization) throws java.io.IOException {
+        administrator(authorization);
+        if (ficha.isEmpty() || ficha.getSize() > 5L * 1024 * 1024) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE);
+        var filename = ficha.getOriginalFilename();
+        if (filename == null || !filename.matches("[^/\\\\\\r\\n]{1,250}\\.pdf")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        var resource = new org.springframework.core.io.ByteArrayResource(ficha.getBytes()) {
+            @Override public String getFilename() { return filename; }
+        };
+        var jsonHeaders = new HttpHeaders();
+        jsonHeaders.setContentType(MediaType.APPLICATION_JSON);
+        var pdfHeaders = new HttpHeaders();
+        pdfHeaders.setContentType(MediaType.APPLICATION_PDF);
+        var parts = new org.springframework.util.LinkedMultiValueMap<String, Object>();
+        parts.add("entrega", new HttpEntity<>(entrega, jsonHeaders));
+        parts.add("ficha", new HttpEntity<>(resource, pdfHeaders));
+        try {
+            var result = upstream.post().uri("/entregas-epis").header(HttpHeaders.AUTHORIZATION, authorization)
+                    .contentType(MediaType.MULTIPART_FORM_DATA).body(parts).retrieve().body(JsonNode.class);
+            return ResponseEntity.status(HttpStatus.CREATED).body(result);
+        } catch (RestClientResponseException error) {
+            throw new ResponseStatusException(error.getStatusCode().is4xxClientError() ? error.getStatusCode() : HttpStatus.BAD_GATEWAY);
+        } catch (ResourceAccessException error) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+        } catch (RestClientException error) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY);
+        }
+    }
+
+    @PostMapping("/admin/epis/{id}/{operation}")
+    JsonNode adminEpiOperation(@PathVariable long id, @PathVariable String operation, @RequestBody JsonNode body,
+                               @RequestHeader(value = "Authorization", required = false) String authorization) {
+        administrator(authorization);
+        if (id <= 0 || !java.util.Set.of("descarte", "substituicao").contains(operation)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        return request(HttpMethod.POST, "/epis/" + id + "/" + operation, authorization, body, JsonNode.class);
+    }
+
+    @GetMapping("/admin/{resource}")
+    JsonNode adminList(@PathVariable String resource, @RequestHeader(value = "Authorization", required = false) String authorization) {
+        administrator(authorization);
+        var path = ADMIN_RESOURCES.get(resource);
+        if (path == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        var result = request(HttpMethod.GET, path, authorization, null, JsonNode.class);
+        if (result == null || !result.isArray()) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY);
+        return result;
+    }
+
+    @PostMapping("/admin/{resource}")
+    ResponseEntity<JsonNode> adminCreate(@PathVariable String resource, @RequestBody JsonNode body, @RequestHeader(value = "Authorization", required = false) String authorization) {
+        administrator(authorization);
+        var path = ADMIN_RESOURCES.get(resource);
+        if (path == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        return ResponseEntity.status(HttpStatus.CREATED).body(request(HttpMethod.POST, path, authorization, body, JsonNode.class));
+    }
+
+    @PutMapping("/admin/{resource}/{id}")
+    JsonNode adminUpdate(@PathVariable String resource, @PathVariable long id, @RequestBody JsonNode body, @RequestHeader(value = "Authorization", required = false) String authorization) {
+        administrator(authorization);
+        if (id < 0 || !java.util.Set.of("epis", "funcionarios", "nrs", "turmas").contains(resource)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        return request(HttpMethod.PUT, ADMIN_RESOURCES.get(resource) + "/" + id, authorization, body, JsonNode.class);
+    }
+
+    @DeleteMapping("/admin/nrs/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void adminDeleteNr(@PathVariable long id, @RequestHeader(value = "Authorization", required = false) String authorization) {
+        administrator(authorization);
+        if (id < 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        request(HttpMethod.DELETE, "/nrs/" + id, authorization, null, Void.class);
+    }
+
+    @PostMapping("/admin/funcionarios/{id}/senha")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void adminPassword(@PathVariable long id, @RequestBody JsonNode body, @RequestHeader(value = "Authorization", required = false) String authorization) {
+        administrator(authorization);
+        if (id <= 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        request(HttpMethod.POST, "/funcionarios/" + id + "/senha", authorization, body, Void.class);
+    }
+
+    @PatchMapping("/admin/turmas/{turmaId}/participantes/{funcionarioId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void adminPresence(@PathVariable long turmaId, @PathVariable long funcionarioId, @RequestBody JsonNode body, @RequestHeader(value = "Authorization", required = false) String authorization) {
+        administrator(authorization);
+        if (turmaId <= 0 || funcionarioId <= 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        request(HttpMethod.PATCH, "/treinamentos/turmas/" + turmaId + "/participantes/" + funcionarioId, authorization, body, Void.class);
     }
 
     private <T> T request(HttpMethod method, String path, String authorization, Object body, Class<T> type) {
