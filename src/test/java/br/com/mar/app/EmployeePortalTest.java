@@ -20,6 +20,7 @@ class EmployeePortalTest {
     private EmployeePortal portal;
     private final AtomicInteger adminCalls = new AtomicInteger();
     private String multipartBody;
+    private String participantesBody;
     private final ObjectMapper json = new ObjectMapper();
 
     @BeforeEach void setup() throws Exception {
@@ -35,6 +36,9 @@ class EmployeePortalTest {
             } else if (path.equals("/entregas-epis")) {
                 multipartBody = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
                 response = "{\"id\":1}";
+            } else if (path.equals("/treinamentos/turmas/7/participantes")) {
+                participantesBody = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                response = "{}";
             } else if (path.equals("/epis")) {
                 adminCalls.incrementAndGet();
                 response = exchange.getRequestMethod().equals("GET") ? "[]" : "{\"id\":1}";
@@ -89,6 +93,15 @@ class EmployeePortalTest {
         assertEquals(1, portal.epis("Bearer rh").size());
         assertEquals(HttpStatus.FORBIDDEN, assertThrows(ResponseStatusException.class, () -> portal.adminList("epis", "Bearer rh")).getStatusCode());
         assertEquals(HttpStatus.UNAUTHORIZED, assertThrows(ResponseStatusException.class, () -> portal.conformidade(null)).getStatusCode());
+    }
+
+    @Test void salvaTurmaCompletaApenasParaPerfisAutorizados() throws Exception {
+        var body=json.readTree("{\"participantes\":[],\"original\":[],\"turma\":{\"nrId\":1,\"data\":\"2026-01-01\",\"horario\":\"08:00\"}}");
+        assertEquals(HttpStatus.FORBIDDEN,assertThrows(ResponseStatusException.class,()->portal.adminParticipantes(7,body,"Bearer field")).getStatusCode());
+        assertNull(participantesBody);
+        portal.adminParticipantes(7,body,"Bearer admin");
+        assertTrue(participantesBody.contains("participantes"));
+        assertTrue(participantesBody.contains("turma"));
     }
 
     @Test void adminDeliveryForwardsBothJsonAndPdf() throws Exception {

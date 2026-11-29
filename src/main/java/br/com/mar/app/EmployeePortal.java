@@ -261,6 +261,14 @@ class EmployeePortal {
         request(HttpMethod.POST, "/funcionarios/" + id + "/senha", authorization, body, Void.class);
     }
 
+    @PutMapping("/admin/turmas/{turmaId}/participantes")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void adminParticipantes(@PathVariable long turmaId, @RequestBody JsonNode body, @RequestHeader(value = "Authorization", required = false) String authorization) {
+        administrator(authorization);
+        if (turmaId <= 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        request(HttpMethod.PUT, "/treinamentos/turmas/" + turmaId + "/participantes", authorization, body, Void.class);
+    }
+
     @PatchMapping("/admin/turmas/{turmaId}/participantes/{funcionarioId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void adminPresence(@PathVariable long turmaId, @PathVariable long funcionarioId, @RequestBody JsonNode body, @RequestHeader(value = "Authorization", required = false) String authorization) {
