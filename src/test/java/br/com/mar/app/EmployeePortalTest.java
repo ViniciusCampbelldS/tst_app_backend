@@ -31,14 +31,15 @@ class EmployeePortalTest {
             if (path.equals("/auth/login")) {
                 response = "{\"access_token\":\"admin\",\"nome\":\"Administradora\",\"permissoes\":\"ADM\"}";
             } else if (path.equals("/auth/me")) {
-                response = "{\"nome\":\"Teste\",\"permissoes\":\"" + ("Bearer admin".equals(token) ? "ADM" : "field") + "\"}";
+                response = "{\"nome\":\"Teste\",\"permissoes\":\"" + ("Bearer admin".equals(token) ? "ADM" : "Bearer tst".equals(token) ? "tst" : "Bearer rh".equals(token) ? "rh" : "field") + "\"}";
             } else if (path.equals("/entregas-epis")) {
                 multipartBody = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
                 response = "{\"id\":1}";
             } else if (path.equals("/epis")) {
                 adminCalls.incrementAndGet();
                 response = exchange.getRequestMethod().equals("GET") ? "[]" : "{\"id\":1}";
-            } else if (path.equals("/portal/epis")) response = "[{\"id\":9}]";
+            } else if (path.equals("/portal/conformidade")) response = "{\"epis\":{\"total\":2},\"treinamentos\":{\"total\":1}}";
+            else if (path.equals("/portal/epis")) response = "[{\"id\":9}]";
             else response = "[]";
             byte[] bytes = response.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
@@ -79,6 +80,15 @@ class EmployeePortalTest {
         var result = portal.login(new EmployeePortal.Login("12345678901", "teste"));
         assertEquals("ADM", result.get("permissoes"));
         assertEquals("admin", result.get("access_token"));
+    }
+
+    @Test void conformidadeAndRolesFollowWebScope() {
+        assertEquals(2, portal.conformidade("Bearer field").path("epis").path("total").asInt());
+        assertTrue(portal.conformidade("Bearer tst").isObject());
+        assertTrue(portal.adminList("epis", "Bearer tst").isArray());
+        assertEquals(1, portal.epis("Bearer rh").size());
+        assertEquals(HttpStatus.FORBIDDEN, assertThrows(ResponseStatusException.class, () -> portal.adminList("epis", "Bearer rh")).getStatusCode());
+        assertEquals(HttpStatus.UNAUTHORIZED, assertThrows(ResponseStatusException.class, () -> portal.conformidade(null)).getStatusCode());
     }
 
     @Test void adminDeliveryForwardsBothJsonAndPdf() throws Exception {

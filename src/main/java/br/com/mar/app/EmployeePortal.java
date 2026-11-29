@@ -83,6 +83,14 @@ class EmployeePortal {
         request(HttpMethod.POST, "/auth/logout", authorization, null, Void.class);
     }
 
+    @GetMapping("/portal/conformidade")
+    JsonNode conformidade(@RequestHeader(value = "Authorization", required = false) String authorization) {
+        authenticated(authorization);
+        var result = request(HttpMethod.GET, "/portal/conformidade", authorization, null, JsonNode.class);
+        if (result == null || !result.isObject() || !result.path("epis").isObject() || !result.path("treinamentos").isObject()) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY);
+        return result;
+    }
+
     @GetMapping("/portal/epis")
     JsonNode epis(@RequestHeader(value = "Authorization", required = false) String authorization) {
         return records("/portal/epis", authorization);
@@ -134,22 +142,22 @@ class EmployeePortal {
 
     private JsonNode employee(String authorization) {
         var user = authenticated(authorization);
-        if (!"field".equals(user.path("permissoes").asText())) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        if (!java.util.Set.of("field", "rh", "gerencia").contains(user.path("permissoes").asText())) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         return user;
     }
 
     private void requireAllowedRole(JsonNode user) {
-        if (user == null || !("field".equals(user.path("permissoes").asText()) || "ADM".equals(user.path("permissoes").asText()))) {
+        if (user == null || !java.util.Set.of("field", "rh", "gerencia", "tst", "ADM").contains(user.path("permissoes").asText())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
     }
 
     private void administrator(String authorization) {
-        if (!"ADM".equals(authenticated(authorization).path("permissoes").asText())) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        if (!java.util.Set.of("ADM", "tst").contains(authenticated(authorization).path("permissoes").asText())) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
     }
 
     private static final Map<String, String> ADMIN_RESOURCES = Map.of(
-            "epis", "/epis", "funcionarios", "/funcionarios", "nrs", "/nrs", "turmas", "/treinamentos/turmas");
+            "epis", "/epis", "funcionarios", "/funcionarios", "nrs", "/nrs", "turmas", "/treinamentos/turmas", "cas", "/dias-notificacao-epis");
 
     @GetMapping("/admin/epis/disponiveis")
     JsonNode adminAvailableEpis(@RequestHeader(value = "Authorization", required = false) String authorization) {
@@ -225,7 +233,7 @@ class EmployeePortal {
     @PutMapping("/admin/{resource}/{id}")
     JsonNode adminUpdate(@PathVariable String resource, @PathVariable long id, @RequestBody JsonNode body, @RequestHeader(value = "Authorization", required = false) String authorization) {
         administrator(authorization);
-        if (id < 0 || !java.util.Set.of("epis", "funcionarios", "nrs", "turmas").contains(resource)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        if (id < 0 || !java.util.Set.of("epis", "funcionarios", "nrs", "turmas", "cas").contains(resource)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         return request(HttpMethod.PUT, ADMIN_RESOURCES.get(resource) + "/" + id, authorization, body, JsonNode.class);
     }
 
