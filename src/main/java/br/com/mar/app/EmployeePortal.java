@@ -91,6 +91,14 @@ class EmployeePortal {
         return result;
     }
 
+    @GetMapping("/portal/situacoes-treinamentos")
+    JsonNode situacoesTreinamento(@RequestParam(defaultValue="false") boolean todos, @RequestHeader(value="Authorization", required=false) String authorization) {
+        if (todos) administrator(authorization); else authenticated(authorization);
+        var body=request(HttpMethod.GET, "/portal/situacoes-treinamentos?todos=" + todos, authorization, null, JsonNode.class);
+        if (body==null || !body.isArray()) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY);
+        return body;
+    }
+
     @GetMapping("/portal/epis")
     JsonNode epis(@RequestHeader(value = "Authorization", required = false) String authorization) {
         return records("/portal/epis", authorization);
@@ -142,7 +150,7 @@ class EmployeePortal {
 
     private JsonNode employee(String authorization) {
         var user = authenticated(authorization);
-        if (!java.util.Set.of("field", "rh", "gerencia").contains(user.path("permissoes").asText())) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+
         return user;
     }
 

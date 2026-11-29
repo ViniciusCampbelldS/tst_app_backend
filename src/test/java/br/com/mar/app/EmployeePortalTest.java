@@ -71,9 +71,9 @@ class EmployeePortalTest {
         assertEquals(HttpStatus.NOT_FOUND, assertThrows(ResponseStatusException.class, () -> portal.adminList("auth", "Bearer admin")).getStatusCode());
     }
 
-    @Test void authorizationIsRequiredAndEmployeeRoutesAreNotAvailableToAdmin() {
+    @Test void authorizationIsRequiredAndPersonalRoutesAreAvailableToAdmin() {
         assertEquals(HttpStatus.UNAUTHORIZED, assertThrows(ResponseStatusException.class, () -> portal.adminList("epis", null)).getStatusCode());
-        assertEquals(HttpStatus.FORBIDDEN, assertThrows(ResponseStatusException.class, () -> portal.epis("Bearer admin")).getStatusCode());
+        assertEquals(1, portal.epis("Bearer admin").size());
     }
 
     @Test void loginPreservesAdminRole() {
