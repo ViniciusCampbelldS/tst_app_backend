@@ -70,6 +70,12 @@ class EmployeePortal {
         return response;
     }
 
+    @GetMapping("/warmup")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void warmUp() {
+        request(HttpMethod.GET, "/health", null, null, Void.class);
+    }
+
     @GetMapping("/auth/me")
     Map<String, String> me(@RequestHeader(value = "Authorization", required = false) String authorization) {
         var user = authenticated(authorization);
@@ -107,6 +113,11 @@ class EmployeePortal {
     @GetMapping("/portal/treinamentos")
     JsonNode treinamentos(@RequestHeader(value = "Authorization", required = false) String authorization) {
         return records("/portal/treinamentos", authorization);
+    }
+
+    @GetMapping("/portal/meus-treinamentos")
+    JsonNode meusTreinamentos(@RequestHeader(value = "Authorization", required = false) String authorization) {
+        return records("/portal/meus-treinamentos", authorization);
     }
 
     @GetMapping("/portal/fichas-epi")
@@ -228,6 +239,19 @@ class EmployeePortal {
         var result = request(HttpMethod.GET, path, authorization, null, JsonNode.class);
         if (result == null || !result.isArray()) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY);
         return result;
+    }
+
+    @PostMapping("/admin/epis/bulk")
+    ResponseEntity<JsonNode> criarEpisEmLote(
+            @RequestBody JsonNode body,
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        administrator(authorization);
+        var epis = body.path("epis");
+        if (!epis.isArray() || epis.isEmpty() || epis.size() > 1000) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(request(HttpMethod.POST, "/epis/bulk", authorization, body, JsonNode.class));
     }
 
     @PostMapping("/admin/{resource}")
