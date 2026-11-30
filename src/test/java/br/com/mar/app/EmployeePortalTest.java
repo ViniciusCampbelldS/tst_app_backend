@@ -104,6 +104,17 @@ class EmployeePortalTest {
         assertTrue(participantesBody.contains("turma"));
     }
 
+    @Test void gerenciamentoDeNrEExclusaoRespeitamPermissoes() throws Exception {
+        var body=json.readTree("{\"funcionarios\":[3],\"original\":[]}");
+        assertEquals(HttpStatus.FORBIDDEN,assertThrows(ResponseStatusException.class,()->portal.adminNrFuncionarios(7,"Bearer field")).getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN,assertThrows(ResponseStatusException.class,()->portal.adminSalvarNrFuncionarios(7,body,"Bearer field")).getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN,assertThrows(ResponseStatusException.class,()->portal.adminExcluirFuncionario(3,"Bearer tst")).getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN,assertThrows(ResponseStatusException.class,()->portal.adminSituacao(3,body,"Bearer tst")).getStatusCode());
+        assertTrue(portal.adminNrFuncionarios(7,"Bearer admin").isArray());
+        portal.adminSalvarNrFuncionarios(7,body,"Bearer admin");
+        portal.adminExcluirFuncionario(3,"Bearer admin");
+        portal.adminSituacao(3,body,"Bearer admin");
+    }
     @Test void adminDeliveryForwardsBothJsonAndPdf() throws Exception {
         var file = new MockMultipartFile("ficha", "ficha.pdf", "application/pdf", "%PDF-1.4 teste".getBytes(StandardCharsets.UTF_8));
         var body = json.readTree("{\"funcionarioId\":9,\"dataEntrega\":\"2026-01-01\",\"epiIds\":[3]}");

@@ -245,6 +245,36 @@ class EmployeePortal {
         return request(HttpMethod.PUT, ADMIN_RESOURCES.get(resource) + "/" + id, authorization, body, JsonNode.class);
     }
 
+    @GetMapping("/admin/nrs/{id}/funcionarios")
+    JsonNode adminNrFuncionarios(@PathVariable long id, @RequestHeader(value = "Authorization", required = false) String authorization) {
+        administrator(authorization);
+        if (id <= 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        return request(HttpMethod.GET, "/nrs/" + id + "/funcionarios", authorization, null, JsonNode.class);
+    }
+
+    @PutMapping("/admin/nrs/{id}/funcionarios")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void adminSalvarNrFuncionarios(@PathVariable long id, @RequestBody JsonNode body, @RequestHeader(value = "Authorization", required = false) String authorization) {
+        administrator(authorization);
+        if (id <= 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        request(HttpMethod.PUT, "/nrs/" + id + "/funcionarios", authorization, body, Void.class);
+    }
+
+    @PatchMapping("/admin/funcionarios/{id}/situacao")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void adminSituacao(@PathVariable long id, @RequestBody JsonNode body, @RequestHeader(value = "Authorization", required = false) String authorization) {
+        if (!"ADM".equals(authenticated(authorization).path("permissoes").asText())) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        if (id <= 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        request(HttpMethod.PATCH, "/funcionarios/" + id, authorization, body, Void.class);
+    }
+
+    @DeleteMapping("/admin/funcionarios/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void adminExcluirFuncionario(@PathVariable long id, @RequestHeader(value = "Authorization", required = false) String authorization) {
+        if (!"ADM".equals(authenticated(authorization).path("permissoes").asText())) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        if (id <= 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        request(HttpMethod.DELETE, "/funcionarios/" + id, authorization, null, Void.class);
+    }
     @DeleteMapping("/admin/nrs/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void adminDeleteNr(@PathVariable long id, @RequestHeader(value = "Authorization", required = false) String authorization) {
