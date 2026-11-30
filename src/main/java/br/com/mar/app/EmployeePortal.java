@@ -110,6 +110,37 @@ class EmployeePortal {
         return records("/portal/epis", authorization);
     }
 
+    @GetMapping("/portal/historico")
+    JsonNode historicoPessoal(
+            @RequestParam(defaultValue = "0") int pagina,
+            @RequestParam(defaultValue = "20") int tamanho,
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        authenticated(authorization);
+        return request(HttpMethod.GET, "/portal/historico?" + paginacaoHistorico(pagina, tamanho),
+                authorization, null, JsonNode.class);
+    }
+
+    @GetMapping("/admin/historico")
+    JsonNode historico(
+            @RequestParam String area,
+            @RequestParam(defaultValue = "0") int pagina,
+            @RequestParam(defaultValue = "20") int tamanho,
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        administrator(authorization);
+        if (!java.util.Set.of("EPI", "NR", "TREINAMENTO", "TURMA").contains(area)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        return request(HttpMethod.GET, "/historico?areaDoSite=" + area + "&" + paginacaoHistorico(pagina, tamanho),
+                authorization, null, JsonNode.class);
+    }
+
+    private String paginacaoHistorico(int pagina, int tamanho) {
+        if (pagina < 0 || !java.util.Set.of(20, 50, 100).contains(tamanho)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        return "pagina=" + pagina + "&tamanho=" + tamanho;
+    }
+
     @GetMapping("/portal/treinamentos")
     JsonNode treinamentos(@RequestHeader(value = "Authorization", required = false) String authorization) {
         return records("/portal/treinamentos", authorization);
